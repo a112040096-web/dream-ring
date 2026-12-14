@@ -99,6 +99,9 @@ input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
 <label for="sFeather">影片邊緣的模糊範圍：<span id="vFeather"></span></label><input id="sFeather" type="range" min="0.02" max="0.3" step="0.01">
 <label for="sBlur">色塊的模糊強度：<span id="vBlur"></span></label><input id="sBlur" type="range" min="5" max="80" step="1">
 <p class="note">拖動時預覽會即時變化，放開後才存檔。</p>
+<label>手機直拿時，畫面要轉向哪邊</label>
+<div class="row" style="justify-content:flex-start"><button id="bRotR">順時針（手機頂端朝左拿）</button><button id="bRotL">逆時針（手機頂端朝右拿）</button></div>
+<p class="note">手機不管怎麼拿都會顯示橫向畫面。建議在 iPhone 控制中心打開「直向鎖定」，再照上面選的方向把手機橫著拿。</p>
 </div>
 </div>
 </section>
@@ -115,7 +118,7 @@ const cv=$('cv'),ctx=cv.getContext('2d'),bg=$('bg'),bctx=bg.getContext('2d');
 const off=document.createElement('canvas'),octx=off.getContext('2d');
 const tmp=document.createElement('canvas'),tctx=tmp.getContext('2d');
 let data={config:{},dreams:[]},dreams=[],vids={};
-let cfg={gap:0.3,feather:0.12,blur:30,vMusic:0.6,vSfx:1,bgm:null,bgmName:''};
+let cfg={gap:0.3,feather:0.12,blur:30,vMusic:0.6,vSfx:1,bgm:null,bgmName:'',rot:1};let rotOn=false;
 let theta=0,vel=0,target=null,gyroT=null,dpr=1,W=0,H=0,ppd=1,cur=-1;
 let gyro=false,sound=false,lastJson='';
 const wrap=a=>((a%360)+540)%360-180;
@@ -140,14 +143,25 @@ function syncBgm(){
   if(!want)return;
   bgmEl=mkMedia(want);if(sound)startEl('bgm',bgmEl,cfg.vMusic);
 }
-function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);bg.width=Math.max(8,Math.round(W*1.2/6));bg.height=Math.max(8,Math.round(H*1.2/6))}
-addEventListener('resize',resize);resize();
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  const st0=$('stage');rotOn=!control&&innerHeight>innerWidth;
+  if(rotOn){
+    W=innerHeight;H=innerWidth;
+    Object.assign(st0.style,{inset:'auto',left:'0px',top:'0px',width:W+'px',height:H+'px',transformOrigin:'0 0',
+      transform:cfg.rot===-1?'translateY('+innerHeight+'px) rotate(-90deg)':'translateX('+innerWidth+'px) rotate(90deg)'});
+  }else{
+    W=innerWidth;H=innerHeight;
+    Object.assign(st0.style,{inset:'',left:'',top:'',width:'',height:'',transformOrigin:'',transform:''});
+  }
+cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);bg.width=Math.max(8,Math.round(W*1.2/6));bg.height=Math.max(8,Math.round(H*1.2/6))}
+addEventListener('resize',resize);addEventListener('orientationchange',()=>setTimeout(resize,200));resize();
 
 function applyData(d){
   data=d&&typeof d==='object'?d:{config:{},dreams:[]};
   const c=data.config||{};
   for(const k of['gap','feather','blur','vMusic','vSfx'])if(typeof c[k]==='number')cfg[k]=c[k];
-  cfg.bgm=typeof c.bgm==='string'?c.bgm:null;cfg.bgmName=typeof c.bgmName==='string'?c.bgmName:'';
+  cfg.bgm=typeof c.bgm==='string'?c.bgm:null;const pr=cfg.rot;cfg.rot=c.rot===-1?-1:1;if(pr!==cfg.rot)resize();cfg.bgmName=typeof c.bgmName==='string'?c.bgmName:'';
   dreams=(Array.isArray(data.dreams)?data.dreams:[]).filter(x=>x&&x.file).slice().sort((a,b)=>(a.order??0)-(b.order??0));
   syncVideos();syncBgm();renderDots();renderList();renderBgm();syncSliders();
 }
@@ -239,9 +253,10 @@ function loop(){
 }
 
 let drag=false,lx=0,lt=0;
+const cx_=e=>rotOn?(cfg.rot===-1?innerHeight-e.clientY:e.clientY):e.clientX;
 const st=$('stage');
-st.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;lt=performance.now();vel=0;target=null;try{st.setPointerCapture(e.pointerId)}catch(_){}playAll()});
-st.addEventListener('pointermove',e=>{if(!drag||gyro)return;const dx=e.clientX-lx,now=performance.now(),dt=Math.max(1,now-lt),d=-dx/ppd;theta+=d;vel=d*16/dt;lx=e.clientX;lt=now});
+st.addEventListener('pointerdown',e=>{drag=true;lx=cx_(e);lt=performance.now();vel=0;target=null;try{st.setPointerCapture(e.pointerId)}catch(_){}playAll()});
+st.addEventListener('pointermove',e=>{if(!drag||gyro)return;const x=cx_(e),dx=x-lx,now=performance.now(),dt=Math.max(1,now-lt),d=-dx/ppd;theta+=d;vel=d*16/dt;lx=x;lt=now});
 const up=()=>{drag=false};st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);
 addEventListener('keydown',e=>{if($('adm').classList.contains('open')||!dreams.length)return;if(e.key==='ArrowRight')goTo((cur+1)%dreams.length);if(e.key==='ArrowLeft')goTo((cur-1+dreams.length)%dreams.length)});
 
@@ -401,11 +416,14 @@ $('bBgmDel').onclick=async()=>{
 const pct=v=>Math.round(v*100)+'%';
 const sl=[['sGap','vGap','gap',pct],['sFeather','vFeather','feather',pct],['sBlur','vBlur','blur',v=>Math.round(v)+' px'],['sMusic','vMusic','vMusic',pct],['sSfx','vSfx','vSfx',pct]];
 function applyBlur(){bg.style.filter='blur('+cfg.blur+'px) saturate(1.15)'}
-function syncSliders(){applyBlur();if(!control)return;for(const[s,l,k,fm]of sl){$(s).value=cfg[k];$(l).textContent=fm(+cfg[k])}}
+function syncSliders(){applyBlur();syncRot();if(!control)return;for(const[s,l,k,fm]of sl){$(s).value=cfg[k];$(l).textContent=fm(+cfg[k])}}
 for(const[s,l,k,fm]of sl){
   $(s).oninput=()=>{cfg[k]=+$(s).value;$(l).textContent=fm(cfg[k]);applyBlur()};
   $(s).onchange=async()=>{if(!gh.ok)return;const v=cfg[k];try{await mutate(d=>{d.config[k]=v},'set '+k)}catch(e){$('upMsg').textContent='設定存檔失敗：'+e.message}};
 }
+function syncRot(){if(!control)return;$('bRotR').classList.toggle('pri',cfg.rot!==-1);$('bRotL').classList.toggle('pri',cfg.rot===-1)}
+async function setRot(v){cfg.rot=v;syncRot();if(!gh.ok)return;try{await mutate(d=>{d.config.rot=v},'set rotation')}catch(e){$('upMsg').textContent='設定存檔失敗：'+e.message}}
+$('bRotR').onclick=()=>setRot(1);$('bRotL').onclick=()=>setRot(-1);
 function openAdm(o){$('adm').classList.toggle('open',o)}
 $('bAdmin').onclick=()=>openAdm(!$('adm').classList.contains('open'));$('bClose').onclick=()=>openAdm(false);
 
