@@ -291,7 +291,7 @@ const b64u=s=>{const b=new TextEncoder().encode(s);let o='';for(let i=0;i<b.leng
 const unb64u=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
 const fileB64=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(f)});
 async function api(path,opt={}){
-  const r=await fetch('https://api.github.com/repos/'+encodeURIComponent(gh.owner)+'/'+encodeURIComponent(gh.repo)+'/contents/'+path,Object.assign({},opt,{headers:{Authorization:'Bearer '+gh.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}}));
+  const r=await fetch('https://api.github.com/repos/'+encodeURIComponent(gh.owner)+'/'+encodeURIComponent(gh.repo)+'/contents/'+path,Object.assign({cache:'no-store'},opt,{headers:{Authorization:'Bearer '+gh.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}}));
   if(!r.ok){let m='';try{m=(await r.json()).message||''}catch(e){}const err=new Error(r.status+(m?'：'+m:''));err.status=r.status;throw err}
   return r.status===204?null:r.json();
 }
@@ -299,19 +299,22 @@ async function readRemote(){
   try{const j=await api('dreams.json?ref='+gh.branch);return{sha:j.sha,data:JSON.parse(unb64u(j.content||''))}}
   catch(e){if(e.status===404)return{sha:null,data:{config:{},dreams:[]}};throw e}
 }
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function mutate(fn,message){
-  const {sha,data:d}=await readRemote();
-  d.config=d.config||{};d.dreams=Array.isArray(d.dreams)?d.dreams:[];
-  fn(d);
-  const body={message,content:b64u(JSON.stringify(d,null,2)),branch:gh.branch};if(sha)body.sha=sha;
-  await api('dreams.json',{method:'PUT',body:JSON.stringify(body)});
-  applyData(d);
+  for(let tries=0;;tries++){
+    const {sha,data:d}=await readRemote();
+    d.config=d.config||{};d.dreams=Array.isArray(d.dreams)?d.dreams:[];
+    fn(d);
+    const body={message,content:b64u(JSON.stringify(d,null,2)),branch:gh.branch};if(sha)body.sha=sha;
+    try{await api('dreams.json',{method:'PUT',body:JSON.stringify(body)});applyData(d);return}
+    catch(e){if((e.status===409||e.status===422)&&tries<5){await sleep(1500*(tries+1));continue}throw e}
+  }
 }
 async function putFile(path,file){
   const content=await fileB64(file);
   let sha;try{sha=(await api(path+'?ref='+gh.branch)).sha}catch(e){}
   const body={message:'upload '+path,content,branch:gh.branch};if(sha)body.sha=sha;
-  await api(path,{method:'PUT',body:JSON.stringify(body)});
+  for(let t=0;;t++){try{await api(path,{method:'PUT',body:JSON.stringify(body)});return}catch(e){if(e.status===409&&t<4){await sleep(1500*(t+1));try{body.sha=(await api(path+'?ref='+gh.branch)).sha}catch(_){}continue}throw e}}
 }
 async function delFile(path){try{const j=await api(path+'?ref='+gh.branch);await api(path,{method:'DELETE',body:JSON.stringify({message:'delete '+path,sha:j.sha,branch:gh.branch})})}catch(e){}}
 const extOf=f=>{const m=/\.([a-z0-9]{2,5})$/i.exec(f.name);return m?m[1].toLowerCase():'mp4'};
