@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>夢境環</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="夢境環">
+<meta name="theme-color" content="#0d0b14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+:root{color-scheme:dark;--bg:#0d0b14;--ink:#f3eefb;--mute:#a79fb8;--line:#2e2840;--acc:#ffb4d0;--panel:#17131f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,"PingFang TC","Noto Sans TC",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
+button{font:inherit;color:inherit;background:#ffffff14;border:1px solid #ffffff26;border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
+button:disabled{opacity:.5}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0;touch-action:none;overflow:hidden;background:#0d0b14;-webkit-touch-callout:none}
+#bg{position:absolute;left:-10%;top:-10%;width:120%;height:120%;filter:blur(30px) saturate(1.15)}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#pool{position:fixed;width:2px;height:2px;overflow:hidden;opacity:0;pointer-events:none;left:0;top:0}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:22px 0 calc(env(safe-area-inset-bottom) + 14px);text-align:center;background:linear-gradient(#0d0b1400,#0d0b14dd);pointer-events:none}
+#bar *{pointer-events:auto}
+#now{font-size:20px;font-weight:500;padding:0 14px;min-height:1.5em}
+#dots{display:flex;gap:6px;overflow-x:auto;padding:8px 14px 2px;justify-content:safe center;scrollbar-width:none}
+#dots button{flex:none;font-size:13px;padding:6px 12px;min-height:36px;background:#ffffff10}
+#dots button.on{background:var(--acc);color:#2a0f1c;border-color:var(--acc)}
+#msg{font-size:13px;color:var(--mute);margin-top:6px;padding:0 14px;min-height:1.3em}
+#tools{position:fixed;top:12px;left:12px;display:flex;gap:8px}
+#tools button{font-size:14px;padding:8px 12px}
+body.screen #bar,body.screen #tools,body.screen #adm,body.screen #dlg{display:none!important}
+body.screen #stage{cursor:none}
+</style>
+<div id="stage"><canvas id="bg" aria-hidden="true"></canvas><canvas id="cv" aria-label="夢境環畫面"></canvas></div>
+<div id="pool"></div>
+<div id="tools"><button id="bSnd">聲音：關</button><button id="bAdmin">主控台</button></div>
+<footer id="bar"><div id="now"></div><div id="dots"></div><div id="msg">預覽：拖動畫面繞一圈；點一下全螢幕、長按離開</div></footer>
+
+<style>
+#adm{position:fixed;top:0;right:0;bottom:0;width:min(460px,100%);background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:16px 16px 40px;transform:translateX(102%);transition:transform .3s;z-index:10;-webkit-user-select:text;user-select:text}
+#adm.open{transform:none}
+#adm h2{font-size:26px;line-height:1.1;margin:0;font-weight:500}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:14px}
+.card>b{font-weight:500;font-size:17px}
+label{display:block;font-size:14px;color:var(--mute);margin:12px 0 4px}
+input[type=text],input[type=password],input[type=file]{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0d0b14;color:var(--ink);min-height:44px}
+input[type=range]{width:100%;accent-color:var(--acc);min-height:32px}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.item:first-child{border-top:0}
+.item b{font-weight:500;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item small{color:var(--mute);font-size:13px}
+.acts{display:flex;gap:4px}
+.acts button{padding:0;width:44px}
+.pri{background:var(--acc);color:#2a0f1c;border-color:var(--acc);font-weight:500}
+.note{font-size:13px;color:var(--mute)}
+.hint{background:#ffb4d014;border:1px solid #ffb4d040;border-radius:12px;padding:10px 12px;font-size:14px;margin-top:12px}
+#dlg{position:fixed;inset:0;background:#000b;display:none;place-items:center;z-index:20;padding:20px}
+#dlg.open{display:grid}
+#dlg .box{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;max-width:360px;width:100%}
+</style>
+<section id="adm" aria-label="主控台">
+<div class="row"><h2>主控台</h2><button id="bClose">隱藏面板</button></div>
+<p class="hint">手機打開這個網站的網址（不要加 #control），再用 Safari 的「分享 → 加入主畫面」。之後從主畫面開，就只有畫面：點一下開聲音和陀螺儀，轉動手機繞著環看。上傳或修改後，大約 1～2 分鐘手機才會更新。</p>
+
+<div class="card" id="cLogin"><b>連結 GitHub</b>
+<p class="note">只要在這台電腦設定一次，會存在這台電腦的瀏覽器裡。不要在別人的電腦上設定。</p>
+<label for="gOwner">GitHub 帳號名稱</label><input id="gOwner" type="text" autocomplete="off" spellcheck="false">
+<label for="gRepo">專案（repository）名稱</label><input id="gRepo" type="text" autocomplete="off" spellcheck="false">
+<label for="gTok">存取權杖（token）</label><input id="gTok" type="password" autocomplete="off" spellcheck="false">
+<div class="row" style="justify-content:flex-start;margin-top:12px"><button id="bLogin" class="pri">連結</button><button id="bLogout" hidden>中斷連結</button><span id="loginMsg" class="note" role="status"></span></div>
+</div>
+
+<div id="cMain" hidden>
+<div class="card"><b>新增夢境</b>
+<label for="fName">名稱</label><input id="fName" type="text" maxlength="40" placeholder="例：粉紅羊的夢">
+<label for="fFile">影片檔（MP4，30 MB 以內）</label><input id="fFile" type="file" accept="video/mp4,video/webm,video/quicktime">
+<p class="note">建議從 AE 輸出 720p、H.264 的 MP4，影片裡只放音效，不要混背景音樂。</p>
+<div class="row" style="justify-content:flex-start"><button id="bUp" class="pri">上傳</button><span id="upMsg" class="note" role="status"></span></div>
+</div>
+<div class="card"><b>夢境順序</b><div id="list"><p class="note">還沒有影片。</p></div></div>
+<div class="card"><b>背景音樂（所有夢共用，一直循環）</b>
+<p class="note" id="bgmNow">還沒有背景音樂。</p>
+<label for="fBgm">音樂檔（MP3、M4A、WAV 或 MP4，30 MB 以內）</label><input id="fBgm" type="file" accept="audio/*,video/mp4">
+<div class="row" style="justify-content:flex-start"><button id="bBgm" class="pri">上傳音樂</button><button id="bBgmDel" hidden>移除音樂</button><span id="bgmMsg" class="note" role="status"></span></div>
+<label for="sMusic">音樂音量：<span id="vMusic"></span></label><input id="sMusic" type="range" min="0" max="1" step="0.05">
+<label for="sSfx">音效音量：<span id="vSfx"></span></label><input id="sSfx" type="range" min="0" max="1" step="0.05">
+</div>
+<div class="card"><b>環的設定</b>
+<label for="sGap">夢與夢之間的模糊色塊：<span id="vGap"></span></label><input id="sGap" type="range" min="0.1" max="0.6" step="0.05">
+<label for="sFeather">影片邊緣的模糊範圍：<span id="vFeather"></span></label><input id="sFeather" type="range" min="0.02" max="0.3" step="0.01">
+<label for="sBlur">色塊的模糊強度：<span id="vBlur"></span></label><input id="sBlur" type="range" min="5" max="80" step="1">
+<p class="note">拖動時預覽會即時變化，放開後才存檔。</p>
+</div>
+</div>
+</section>
+<div id="dlg" role="dialog" aria-modal="true" aria-labelledby="dlgTxt"><div class="box"><p id="dlgTxt"></p><div class="row"><button id="dNo">取消</button><button id="dYes" class="pri">刪除</button></div></div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const control=location.hash==='#control';
+document.body.classList.add(control?'ctl':'screen');
+addEventListener('hashchange',()=>location.reload());
+
+const cv=$('cv'),ctx=cv.getContext('2d'),bg=$('bg'),bctx=bg.getContext('2d');
+const off=document.createElement('canvas'),octx=off.getContext('2d');
+const tmp=document.createElement('canvas'),tctx=tmp.getContext('2d');
+let data={config:{},dreams:[]},dreams=[],vids={};
+let cfg={gap:0.3,feather:0.12,blur:30,vMusic:0.6,vSfx:1,bgm:null,bgmName:''};
+let theta=0,vel=0,target=null,gyroT=null,dpr=1,W=0,H=0,ppd=1,cur=-1;
+let gyro=false,sound=false,lastJson='';
+const wrap=a=>((a%360)+540)%360-180;
+const msg=t=>{if(control)$('msg').textContent=t};
+const vurl=f=>'videos/'+encodeURIComponent(f);
+
+let ac=null,master=null,srcs={},bgmEl=null;
+function ensureAC(){if(ac)return true;const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;ac=new C();master=ac.createGain();master.gain.value=0;master.connect(ac.destination);return true}
+function hook(id,el,g0){if(!ac||srcs[id])return;try{const s=ac.createMediaElementSource(el);const g=ac.createGain();g.gain.value=g0;s.connect(g);g.connect(master);srcs[id]={s,g}}catch(e){}}
+function unhook(id){const x=srcs[id];if(x){try{x.s.disconnect();x.g.disconnect()}catch(e){}delete srcs[id]}}
+function startEl(id,el,g0){hook(id,el,g0);el.muted=!srcs[id];el.play().catch(()=>{el.muted=true;el.play().catch(()=>{})})}
+function mkMedia(src){
+  const v=document.createElement('video');v.loop=true;v.playsInline=true;v.setAttribute('playsinline','');v.preload='auto';v.muted=true;
+  v.src=src;v.dataset.src=src;
+  v.onerror=()=>{setTimeout(()=>{if(v.isConnected){v.src=src+'?r='+Date.now();v.play().catch(()=>{})}},20000)};
+  $('pool').appendChild(v);return v;
+}
+function syncBgm(){
+  const want=cfg.bgm?vurl(cfg.bgm):null,have=bgmEl?bgmEl.dataset.src:null;
+  if(want===have)return;
+  if(bgmEl){unhook('bgm');bgmEl.pause();bgmEl.removeAttribute('src');bgmEl.load();bgmEl.remove();bgmEl=null}
+  if(!want)return;
+  bgmEl=mkMedia(want);if(sound)startEl('bgm',bgmEl,cfg.vMusic);
+}
+function resize(){dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);ctx.setTransform(dpr,0,0,dpr,0,0);bg.width=Math.max(8,Math.round(W*1.2/6));bg.height=Math.max(8,Math.round(H*1.2/6))}
+addEventListener('resize',resize);resize();
+
+function applyData(d){
+  data=d&&typeof d==='object'?d:{config:{},dreams:[]};
+  const c=data.config||{};
+  for(const k of['gap','feather','blur','vMusic','vSfx'])if(typeof c[k]==='number')cfg[k]=c[k];
+  cfg.bgm=typeof c.bgm==='string'?c.bgm:null;cfg.bgmName=typeof c.bgmName==='string'?c.bgmName:'';
+  dreams=(Array.isArray(data.dreams)?data.dreams:[]).filter(x=>x&&x.file).slice().sort((a,b)=>(a.order??0)-(b.order??0));
+  syncVideos();syncBgm();renderDots();renderList();renderBgm();syncSliders();
+}
+function syncVideos(){
+  const ids=new Set(dreams.map(d=>d.id));
+  for(const d of dreams){
+    const src=vurl(d.file);
+    if(vids[d.id]&&vids[d.id].dataset.src===src)continue;
+    if(vids[d.id])drop(d.id);
+    const v=mkMedia(src);vids[d.id]=v;
+    if(sound)startEl(d.id,v,0);else v.play().catch(()=>{});
+  }
+  for(const id of Object.keys(vids))if(!ids.has(id))drop(id);
+  cur=-1;
+}
+function drop(id){unhook(id);const v=vids[id];v.pause();v.removeAttribute('src');v.load();v.remove();delete vids[id]}
+function playAll(){for(const v of Object.values(vids))if(v.paused)v.play().catch(()=>{})}
+const ready=v=>v&&v.readyState>=2&&v.videoWidth;
+
+function sharp(v,x,y,w,h){
+  const pw=Math.max(1,Math.ceil(w*dpr)),ph=Math.max(1,Math.ceil(h*dpr));
+  if(off.width!==pw||off.height!==ph){off.width=pw;off.height=ph}
+  octx.globalCompositeOperation='source-over';octx.clearRect(0,0,pw,ph);
+  const vr=v.videoWidth/v.videoHeight,br=pw/ph;let sx=0,sy=0,sw=v.videoWidth,sh=v.videoHeight;
+  if(vr>br){sw=sh*br;sx=(v.videoWidth-sw)/2}else{sh=sw/br;sy=(v.videoHeight-sh)/2}
+  octx.drawImage(v,sx,sy,sw,sh,0,0,pw,ph);
+  octx.globalCompositeOperation='destination-in';
+  const f=cfg.feather,g=octx.createLinearGradient(0,0,pw,0);
+  g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(f,'#000');g.addColorStop(1-f,'#000');g.addColorStop(1,'rgba(0,0,0,0)');
+  octx.fillStyle=g;octx.fillRect(0,0,pw,ph);
+  ctx.drawImage(off,x,y,w,h);
+}
+function blendGap(vL,vR,x,w,bx,kx,BH){
+  const X=bx(x),Wd=Math.max(2,Math.ceil(w*kx));
+  const cL=Math.max(2,Math.round(vL.videoWidth/40)),cR=Math.max(2,Math.round(vR.videoWidth/40));
+  bctx.drawImage(vL,vL.videoWidth-cL,0,cL,vL.videoHeight,X,0,Wd,BH);
+  if(tmp.width!==Wd||tmp.height!==BH){tmp.width=Wd;tmp.height=BH}
+  tctx.globalCompositeOperation='source-over';tctx.clearRect(0,0,Wd,BH);
+  tctx.drawImage(vR,0,0,cR,vR.videoHeight,0,0,Wd,BH);
+  tctx.globalCompositeOperation='destination-in';
+  const g=tctx.createLinearGradient(0,0,Wd,0);
+  [[0,0],[.15,.03],[.3,.15],[.45,.38],[.55,.62],[.7,.85],[.85,.97],[1,1]].forEach(([p,a])=>g.addColorStop(p,'rgba(0,0,0,'+a+')'));
+  tctx.fillStyle=g;tctx.fillRect(0,0,Wd,BH);
+  bctx.drawImage(tmp,X,0);
+}
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  bctx.fillStyle='#0d0b14';bctx.fillRect(0,0,bg.width,bg.height);
+  const n=dreams.length;if(!n)return;
+  const D=360/n,vd=D*(1-cfg.gap),gd=D-vd;
+  const vw=H*16/9;ppd=vw/vd;const gw=gd*ppd;
+  const kx=bg.width/(W*1.2),bx=x=>(x+W*0.1)*kx,BH=bg.height;
+  bctx.imageSmoothingEnabled=true;
+  for(let i=0;i<n;i++){
+    const v=vids[dreams[i].id];if(!ready(v))continue;
+    const vn=vids[dreams[(i+1)%n].id];
+    for(const k of [-360,0,360]){
+      const cx=W/2+(wrap(i*D-theta)+k)*ppd,x0=cx-vw/2;
+      if(x0-gw>W||x0+vw+gw<0)continue;
+      bctx.drawImage(v,bx(x0),0,vw*kx,BH);
+      blendGap(v,ready(vn)?vn:v,x0+vw-vw*cfg.feather,gw+vw*cfg.feather*2,bx,kx,BH);
+      sharp(v,x0,0,vw,H);
+    }
+  }
+  if(ac&&sound){
+    for(let i=0;i<n;i++){const x=srcs[dreams[i].id];if(!x)continue;const r=Math.abs(wrap(i*D-theta));const w=Math.max(0,Math.min(1,1-r/(D*0.55)));x.g.gain.value+=(w*cfg.vSfx-x.g.gain.value)*0.2}
+    if(srcs.bgm)srcs.bgm.g.gain.value+=(cfg.vMusic-srcs.bgm.g.gain.value)*0.2;
+  }
+  const c=((Math.round(theta/D)%n)+n)%n;
+  if(c!==cur)setCur(c);
+}
+function setCur(c){
+  cur=c;
+  if(!control)return;
+  $('now').textContent=dreams[c]?dreams[c].name:'';
+  [...$('dots').children].forEach((b,i)=>b.classList.toggle('on',i===c));
+}
+function renderDots(){
+  const box=$('dots');box.textContent='';
+  dreams.forEach((d,i)=>{const b=document.createElement('button');b.textContent=d.name||('夢 '+(i+1));b.onclick=()=>goTo(i);box.appendChild(b)});
+  cur=-1;
+}
+function goTo(i){const n=dreams.length;if(!n)return;target=theta+wrap(i*(360/n)-theta);vel=0}
+function loop(){
+  if(gyro&&gyroT!=null)theta+=wrap(gyroT-theta)*0.25;
+  else if(target!=null){const d=target-theta;theta+=d*0.14;if(Math.abs(d)<0.05){theta=target;target=null}}
+  else if(!drag){theta+=vel;vel*=0.94;if(Math.abs(vel)<0.01)vel=0}
+  draw();requestAnimationFrame(loop);
+}
+
+let drag=false,lx=0,lt=0;
+const st=$('stage');
+st.addEventListener('pointerdown',e=>{drag=true;lx=e.clientX;lt=performance.now();vel=0;target=null;try{st.setPointerCapture(e.pointerId)}catch(_){}playAll()});
+st.addEventListener('pointermove',e=>{if(!drag||gyro)return;const dx=e.clientX-lx,now=performance.now(),dt=Math.max(1,now-lt),d=-dx/ppd;theta+=d;vel=d*16/dt;lx=e.clientX;lt=now});
+const up=()=>{drag=false};st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up);
+addEventListener('keydown',e=>{if($('adm').classList.contains('open')||!dreams.length)return;if(e.key==='ArrowRight')goTo((cur+1)%dreams.length);if(e.key==='ArrowLeft')goTo((cur-1+dreams.length)%dreams.length)});
+
+let gotOri=false,gBase=null;
+function onOri(e){
+  let a=null;
+  if(typeof e.webkitCompassHeading==='number')a=e.webkitCompassHeading;else if(e.alpha!=null)a=360-e.alpha;
+  if(a==null)return;gotOri=true;
+  if(gBase==null)gBase=a-theta;gyroT=theta+wrap((a-gBase)-theta);
+}
+async function gyroOn(){
+  if(gyro)return;
+  try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')return}}catch(e){return}
+  gotOri=false;gBase=null;gyro=true;addEventListener('deviceorientation',onOri);
+  setTimeout(()=>{if(gyro&&!gotOri){gyro=false;gyroT=null;removeEventListener('deviceorientation',onOri)}},2000);
+}
+function soundOn(){
+  if(sound)return;sound=true;$('bSnd').textContent='聲音：開';
+  if(ensureAC()){ac.resume().catch(()=>{});for(const d of dreams){const v=vids[d.id];if(v)startEl(d.id,v,0)}if(bgmEl)startEl('bgm',bgmEl,cfg.vMusic);master.gain.value=1}
+  else{playAll();if(bgmEl){bgmEl.muted=false;bgmEl.play().catch(()=>{})}const v=dreams[cur]&&vids[dreams[cur].id];if(v)v.muted=false}
+}
+function soundOff(){sound=false;$('bSnd').textContent='聲音：關';if(master)master.gain.value=0;else{for(const v of Object.values(vids))v.muted=true;if(bgmEl)bgmEl.muted=true}}
+$('bSnd').onclick=()=>sound?soundOff():soundOn();
+
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function fsEnter(){if(fsEl())return;const f=st.requestFullscreen||st.webkitRequestFullscreen;if(!f)return;try{const p=f.call(st);if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+function fsExit(){if(!fsEl())return;const f=document.exitFullscreen||document.webkitExitFullscreen;if(f)try{const p=f.call(document);if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+let pd=null,lp=null;
+st.addEventListener('pointerdown',e=>{pd={x:e.clientX,y:e.clientY,t:performance.now()};clearTimeout(lp);lp=setTimeout(()=>{if(pd&&!pd.moved){pd.long=true;fsExit()}},700)});
+st.addEventListener('pointermove',e=>{if(pd&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>8){pd.moved=true;clearTimeout(lp)}});
+st.addEventListener('pointerup',()=>{clearTimeout(lp);if(pd&&!pd.moved&&!pd.long&&performance.now()-pd.t<400){if(!control){soundOn();gyroOn()}fsEnter()}pd=null});
+st.addEventListener('pointercancel',()=>{clearTimeout(lp);pd=null});
+st.addEventListener('contextmenu',e=>e.preventDefault());
+document.addEventListener('fullscreenchange',resize);document.addEventListener('webkitfullscreenchange',resize);
+
+async function poll(){
+  try{
+    const r=await fetch('dreams.json?t='+Date.now(),{cache:'no-store'});
+    if(r.ok){const t=await r.text();if(t!==lastJson&&!(control&&gh.ok)){lastJson=t;applyData(JSON.parse(t))}}
+  }catch(e){}
+}
+
+/* ---------- control panel (computer only) ---------- */
+const gh={owner:'',repo:'',token:'',branch:'main',ok:false};
+const LS='dreamring.gh';
+const b64u=s=>{const b=new TextEncoder().encode(s);let o='';for(let i=0;i<b.length;i+=0x8000)o+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(o)};
+const unb64u=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const fileB64=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(f)});
+async function api(path,opt={}){
+  const r=await fetch('https://api.github.com/repos/'+encodeURIComponent(gh.owner)+'/'+encodeURIComponent(gh.repo)+'/contents/'+path,Object.assign({},opt,{headers:{Authorization:'Bearer '+gh.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}}));
+  if(!r.ok){let m='';try{m=(await r.json()).message||''}catch(e){}const err=new Error(r.status+(m?'：'+m:''));err.status=r.status;throw err}
+  return r.status===204?null:r.json();
+}
+async function readRemote(){
+  try{const j=await api('dreams.json?ref='+gh.branch);return{sha:j.sha,data:JSON.parse(unb64u(j.content||''))}}
+  catch(e){if(e.status===404)return{sha:null,data:{config:{},dreams:[]}};throw e}
+}
+async function mutate(fn,message){
+  const {sha,data:d}=await readRemote();
+  d.config=d.config||{};d.dreams=Array.isArray(d.dreams)?d.dreams:[];
+  fn(d);
+  const body={message,content:b64u(JSON.stringify(d,null,2)),branch:gh.branch};if(sha)body.sha=sha;
+  await api('dreams.json',{method:'PUT',body:JSON.stringify(body)});
+  applyData(d);
+}
+async function putFile(path,file){
+  const content=await fileB64(file);
+  let sha;try{sha=(await api(path+'?ref='+gh.branch)).sha}catch(e){}
+  const body={message:'upload '+path,content,branch:gh.branch};if(sha)body.sha=sha;
+  await api(path,{method:'PUT',body:JSON.stringify(body)});
+}
+async function delFile(path){try{const j=await api(path+'?ref='+gh.branch);await api(path,{method:'DELETE',body:JSON.stringify({message:'delete '+path,sha:j.sha,branch:gh.branch})})}catch(e){}}
+const extOf=f=>{const m=/\.([a-z0-9]{2,5})$/i.exec(f.name);return m?m[1].toLowerCase():'mp4'};
+const MAX=30*1024*1024;
+
+function guessRepo(){
+  const h=location.hostname,m=/^([^.]+)\.github\.io$/i.exec(h);
+  return{owner:m?m[1]:'',repo:m?(location.pathname.split('/').filter(Boolean)[0]||(m[1]+'.github.io')):''};
+}
+async function login(save){
+  const lm=$('loginMsg');lm.textContent='連結中…';
+  try{
+    const r=await fetch('https://api.github.com/repos/'+encodeURIComponent(gh.owner)+'/'+encodeURIComponent(gh.repo),{headers:{Authorization:'Bearer '+gh.token,Accept:'application/vnd.github+json'}});
+    if(!r.ok)throw new Error(r.status===401?'權杖不對或已過期':r.status===404?'找不到這個專案，或權杖沒有這個專案的權限':'錯誤 '+r.status);
+    const j=await r.json();gh.branch=j.default_branch||'main';
+    if(j.permissions&&!j.permissions.push)throw new Error('這個權杖沒有寫入權限（Contents 要設成 Read and write）');
+    gh.ok=true;if(save)try{localStorage.setItem(LS,JSON.stringify({owner:gh.owner,repo:gh.repo,token:gh.token}))}catch(e){}
+    lm.textContent='已連結 '+gh.owner+'/'+gh.repo;$('cMain').hidden=false;$('bLogout').hidden=false;$('gTok').value='';
+    const {data:d}=await readRemote();applyData(d);
+  }catch(e){gh.ok=false;lm.textContent='連結失敗：'+e.message}
+}
+$('bLogin').onclick=()=>{gh.owner=$('gOwner').value.trim();gh.repo=$('gRepo').value.trim();gh.token=$('gTok').value.trim()||gh.token;if(!gh.owner||!gh.repo||!gh.token){$('loginMsg').textContent='三個欄位都要填';return}login(true)};
+$('bLogout').onclick=()=>{try{localStorage.removeItem(LS)}catch(e){}gh.ok=false;gh.token='';$('cMain').hidden=true;$('bLogout').hidden=true;$('loginMsg').textContent='已中斷連結，這台電腦不再保存權杖'};
+
+function renderList(){
+  if(!control)return;
+  const box=$('list');box.textContent='';
+  if(!dreams.length){const p=document.createElement('p');p.className='note';p.textContent='還沒有影片。';box.appendChild(p);return}
+  dreams.forEach((d,i)=>{
+    const r=document.createElement('div');r.className='item';
+    const tx=document.createElement('div');const b=document.createElement('b');b.textContent=d.name||('夢 '+(i+1));const s=document.createElement('small');s.textContent='第 '+(i+1)+' 個・'+d.file;tx.append(b,s);
+    const a=document.createElement('div');a.className='acts';
+    const mk=(t,l,f,dis)=>{const x=document.createElement('button');x.textContent=t;x.setAttribute('aria-label',l);x.disabled=!!dis||!gh.ok;x.onclick=f;return x};
+    a.append(mk('↑','往前移',()=>move(i,-1),i===0),mk('↓','往後移',()=>move(i,1),i===dreams.length-1),mk('✕','刪除',()=>askDel(d)));
+    r.append(tx,a);box.appendChild(r);
+  });
+}
+async function move(i,dir){
+  const ids=dreams.map(d=>d.id),j=i+dir;[ids[i],ids[j]]=[ids[j],ids[i]];
+  try{await mutate(d=>{d.dreams.forEach(x=>{const k=ids.indexOf(x.id);if(k>=0)x.order=k})},'reorder dreams')}catch(e){$('upMsg').textContent='調整順序失敗：'+e.message}
+}
+let pending=null;
+function askDel(d){pending=d;$('dlgTxt').textContent='要刪除「'+(d.name||'這個夢')+'」嗎？影片檔也會從 GitHub 刪掉。';$('dlg').classList.add('open')}
+$('dNo').onclick=()=>{pending=null;$('dlg').classList.remove('open')};
+$('dYes').onclick=async()=>{
+  const d=pending;pending=null;$('dlg').classList.remove('open');if(!d)return;
+  try{await mutate(x=>{x.dreams=x.dreams.filter(y=>y.id!==d.id)},'remove '+d.file);await delFile('videos/'+d.file)}catch(e){$('upMsg').textContent='刪除失敗：'+e.message}
+};
+$('bUp').onclick=async()=>{
+  const f=$('fFile').files[0],um=$('upMsg');
+  if(!gh.ok){um.textContent='先連結 GitHub';return}
+  if(!f){um.textContent='先選一支影片';return}
+  if(f.size>MAX){um.textContent='檔案超過 30 MB，請先壓縮';return}
+  const name=$('fName').value.trim()||f.name.replace(/\.[^.]+$/,'');
+  const id='d'+Date.now().toString(36),file=id+'.'+extOf(f);
+  $('bUp').disabled=true;um.textContent='上傳中…（大檔案要等一下，不要關掉頁面）';
+  try{
+    await putFile('videos/'+file,f);
+    await mutate(d=>{const o=d.dreams.length?Math.max(...d.dreams.map(x=>x.order??0))+1:0;d.dreams.push({id,name,file,order:o})},'add dream '+name);
+    um.textContent='上傳完成，約 1～2 分鐘後手機會看到「'+name+'」';$('fName').value='';$('fFile').value='';
+  }catch(e){um.textContent='上傳失敗：'+e.message}
+  finally{$('bUp').disabled=false}
+};
+function renderBgm(){if(!control)return;$('bgmNow').textContent=cfg.bgm?('目前的背景音樂：'+(cfg.bgmName||cfg.bgm)):'還沒有背景音樂。';$('bBgmDel').hidden=!cfg.bgm}
+$('bBgm').onclick=async()=>{
+  const f=$('fBgm').files[0],m=$('bgmMsg');
+  if(!gh.ok){m.textContent='先連結 GitHub';return}
+  if(!f){m.textContent='先選一個音樂檔';return}
+  if(f.size>MAX){m.textContent='檔案超過 30 MB，請先壓縮';return}
+  const old=cfg.bgm,file='bgm-'+Date.now().toString(36)+'.'+extOf(f);
+  $('bBgm').disabled=true;m.textContent='上傳中…';
+  try{
+    await putFile('videos/'+file,f);
+    await mutate(d=>{d.config.bgm=file;d.config.bgmName=f.name.replace(/\.[^.]+$/,'')},'set background music');
+    if(old)await delFile('videos/'+old);
+    m.textContent='上傳完成';$('fBgm').value='';
+  }catch(e){m.textContent='上傳失敗：'+e.message}
+  finally{$('bBgm').disabled=false}
+};
+$('bBgmDel').onclick=async()=>{
+  const old=cfg.bgm;if(!old)return;
+  try{await mutate(d=>{d.config.bgm=null;d.config.bgmName=''},'remove background music');await delFile('videos/'+old);$('bgmMsg').textContent='已移除背景音樂'}catch(e){$('bgmMsg').textContent='移除失敗：'+e.message}
+};
+const pct=v=>Math.round(v*100)+'%';
+const sl=[['sGap','vGap','gap',pct],['sFeather','vFeather','feather',pct],['sBlur','vBlur','blur',v=>Math.round(v)+' px'],['sMusic','vMusic','vMusic',pct],['sSfx','vSfx','vSfx',pct]];
+function applyBlur(){bg.style.filter='blur('+cfg.blur+'px) saturate(1.15)'}
+function syncSliders(){applyBlur();if(!control)return;for(const[s,l,k,fm]of sl){$(s).value=cfg[k];$(l).textContent=fm(+cfg[k])}}
+for(const[s,l,k,fm]of sl){
+  $(s).oninput=()=>{cfg[k]=+$(s).value;$(l).textContent=fm(cfg[k]);applyBlur()};
+  $(s).onchange=async()=>{if(!gh.ok)return;const v=cfg[k];try{await mutate(d=>{d.config[k]=v},'set '+k)}catch(e){$('upMsg').textContent='設定存檔失敗：'+e.message}};
+}
+function openAdm(o){$('adm').classList.toggle('open',o)}
+$('bAdmin').onclick=()=>openAdm(!$('adm').classList.contains('open'));$('bClose').onclick=()=>openAdm(false);
+
+syncSliders();
+requestAnimationFrame(loop);
+poll();setInterval(poll,control?60000:20000);
+if(control){
+  openAdm(true);
+  const g=guessRepo();let saved=null;try{saved=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
+  $('gOwner').value=(saved&&saved.owner)||g.owner;$('gRepo').value=(saved&&saved.repo)||g.repo;
+  if(saved&&saved.token){gh.owner=saved.owner;gh.repo=saved.repo;gh.token=saved.token;login(false)}
+}
+}
+</script>
+</body>
+</html>
